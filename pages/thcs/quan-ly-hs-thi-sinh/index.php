@@ -85,6 +85,9 @@ $filters = [
     'phone' => trim((string)($_GET['phone'] ?? '')),
 ];
 $wards = $ctrl->DanhSachPhuong();
+$criteria = $ctrl->DanhSachTieuChuanCongDiem();
+$priorityCriteria = array_values(array_filter($criteria, static fn($item) => $item['loaitieuchuan'] === 'UU_TIEN'));
+$encouragementCriteria = array_values(array_filter($criteria, static fn($item) => $item['loaitieuchuan'] === 'KHUYEN_KHICH'));
 $students = [];
 $loadError = '';
 try {
@@ -102,6 +105,8 @@ $editValues = $formValues ?: ($selectedStudent ? [
     'maphuong' => $selectedStudent['maphuong'],
     'cccd' => $selectedStudent['socccd'],
     'ethnic' => $selectedStudent['dantoc'],
+    'matieuchuanuutien' => $selectedStudent['matieuchuanuutien'],
+    'matieuchuankhuyenkhich' => $selectedStudent['matieuchuankhuyenkhich'],
 ] : []);
 $filterQuery = http_build_query(array_filter($filters, static fn($value) => $value !== ''));
 ?>
@@ -139,6 +144,8 @@ $filterQuery = http_build_query(array_filter($filters, static fn($value) => $val
                 <div class="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-2">
                     <?php foreach ([['name', 'Họ và tên', 'text', true], ['dob', 'Ngày sinh', 'date', true], ['phone', 'Số điện thoại', 'tel', false], ['email', 'Email', 'email', true], ['address', 'Địa chỉ', 'text', true], ['cccd', 'Số CCCD', 'text', false], ['ethnic', 'Dân tộc', 'text', false]] as [$key, $label, $type, $required]): ?><div><label for="edit-student-<?= eHS($key) ?>" class="mb-1.5 block text-sm font-medium text-slate-700"><?= eHS($label) ?><?= $required ? ' <span class="text-rose-500">*</span>' : '' ?></label><input id="edit-student-<?= eHS($key) ?>" name="<?= eHS($key) ?>" type="<?= eHS($type) ?>" value="<?= eHS($editValues[$key] ?? '') ?>" <?= $required ? 'required' : '' ?> <?= $key === 'cccd' ? 'maxlength="12" pattern="[0-9]{12}"' : '' ?> class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"></div><?php endforeach; ?>
                     <div><label for="edit-student-maphuong" class="mb-1.5 block text-sm font-medium text-slate-700">Phường <span class="text-rose-500">*</span></label><select id="edit-student-maphuong" name="maphuong" required class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">Chọn phường</option><?php foreach ($wards as $ward): ?><option value="<?= (int)$ward['maphuong'] ?>" <?= (string)($editValues['maphuong'] ?? '') === (string)$ward['maphuong'] ? 'selected' : '' ?>><?= eHS($ward['tenphuong']) ?></option><?php endforeach; ?></select></div>
+                    <div><label for="edit-student-uu-tien" class="mb-1.5 block text-sm font-medium text-slate-700">Chuẩn ưu tiên</label><select id="edit-student-uu-tien" name="matieuchuanuutien" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">-- Không có --</option><?php foreach ($priorityCriteria as $criterion): ?><option value="<?= (int)$criterion['matieuchuan'] ?>" <?= (string)($editValues['matieuchuanuutien'] ?? '') === (string)$criterion['matieuchuan'] ? 'selected' : '' ?>><?= eHS($criterion['dieukienapdung']) ?> (<?= eHS($criterion['diemcong']) ?> điểm)</option><?php endforeach; ?></select></div>
+                    <div><label for="edit-student-khuyen-khich" class="mb-1.5 block text-sm font-medium text-slate-700">Chuẩn khuyến khích</label><select id="edit-student-khuyen-khich" name="matieuchuankhuyenkhich" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm"><option value="">-- Không có --</option><?php foreach ($encouragementCriteria as $criterion): ?><option value="<?= (int)$criterion['matieuchuan'] ?>" <?= (string)($editValues['matieuchuankhuyenkhich'] ?? '') === (string)$criterion['matieuchuan'] ? 'selected' : '' ?>><?= eHS($criterion['dieukienapdung']) ?> (<?= eHS($criterion['diemcong']) ?> điểm)</option><?php endforeach; ?></select></div>
                 </div>
                 <div class="mt-8 flex gap-3 border-t border-slate-100 pt-5"><button type="submit" class="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Lưu thay đổi</button><a href="?mahocsinh=<?= (int)$studentId ?>" class="rounded-xl border border-slate-200 px-6 py-2.5 text-sm font-semibold text-slate-600">Hủy</a></div>
             </form>
@@ -146,6 +153,8 @@ $filterQuery = http_build_query(array_filter($filters, static fn($value) => $val
             <div class="mb-6 flex items-end justify-between gap-4"><div><p class="text-sm font-semibold uppercase tracking-wider text-blue-600">Hồ sơ thí sinh</p><h2 class="mt-1 text-2xl font-bold text-slate-800"><?= eHS($selectedStudent['ten']) ?></h2></div><a href="?<?= eHS($filterQuery) ?>" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600">Quay lại danh sách</a></div>
             <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8"><dl class="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <?php foreach (['ngaysinh' => 'Ngày sinh', 'sodienthoai' => 'Số điện thoại', 'email' => 'Email', 'socccd' => 'CCCD', 'diachi' => 'Địa chỉ', 'tenphuong' => 'Phường', 'dantoc' => 'Dân tộc'] as $key => $label): ?><div><dt class="text-sm font-medium text-slate-500"><?= eHS($label) ?></dt><dd class="mt-1 font-semibold text-slate-800"><?= eHS($selectedStudent[$key] ?: 'Chưa cập nhật') ?></dd></div><?php endforeach; ?>
+                <div><dt class="text-sm font-medium text-slate-500">Chuẩn ưu tiên</dt><dd class="mt-1 font-semibold text-slate-800"><?php if ($selectedStudent['matieuchuanuutien'] !== null): ?><?= eHS($selectedStudent['dieukienuutien'] ?: 'Tiêu chuẩn #' . $selectedStudent['matieuchuanuutien']) ?><?php if ($selectedStudent['diemconguutien'] !== null): ?> <span class="font-normal text-slate-500">(+<?= eHS($selectedStudent['diemconguutien']) ?> điểm)</span><?php endif; ?><?php else: ?>Không có<?php endif; ?></dd></div>
+                <div><dt class="text-sm font-medium text-slate-500">Chuẩn khuyến khích</dt><dd class="mt-1 font-semibold text-slate-800"><?php if ($selectedStudent['matieuchuankhuyenkhich'] !== null): ?><?= eHS($selectedStudent['dieukienkhuyenkhich'] ?: 'Tiêu chuẩn #' . $selectedStudent['matieuchuankhuyenkhich']) ?><?php if ($selectedStudent['diemcongkhuyenkhich'] !== null): ?> <span class="font-normal text-slate-500">(+<?= eHS($selectedStudent['diemcongkhuyenkhich']) ?> điểm)</span><?php endif; ?><?php else: ?>Không có<?php endif; ?></dd></div>
             </dl><div class="mt-8 border-t border-slate-100 pt-5"><a href="?mahocsinh=<?= (int)$studentId ?>&action=edit" class="inline-flex rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Chỉnh sửa hồ sơ</a></div></section>
         <?php else: ?>
             <section aria-labelledby="student-list-heading">

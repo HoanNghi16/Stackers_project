@@ -66,6 +66,9 @@ class CtrlQuanLyHoSoThiSinh
     {
         $teacher = $this->giaoVienDangNhap();
         $sql = "SELECT hcs.mahocsinh, hcs.dantoc, hcs.matruongdanghoc,
+                       hcs.matieuchuanuutien, hcs.matieuchuankhuyenkhich,
+                       uutien.dieukienapdung AS dieukienuutien, uutien.diemcong AS diemconguutien,
+                       khuyenkhich.dieukienapdung AS dieukienkhuyenkhich, khuyenkhich.diemcong AS diemcongkhuyenkhich,
                        CONCAT(hs.ho, ' ', hs.ten) AS ten, hs.ho, hs.ten AS tenten,
                        hs.ngaysinh, hs.diachi, hs.maphuong, ph.tenphuong,
                        nd.sodienthoai, nd.email, hs.socccd
@@ -73,6 +76,10 @@ class CtrlQuanLyHoSoThiSinh
                 JOIN nguoidung nd ON nd.manguoidung = hcs.manguoidung
                 JOIN hosonguoidung hs ON hs.manguoidung = nd.manguoidung
                 LEFT JOIN phuong ph ON ph.maphuong = hs.maphuong
+                LEFT JOIN tieuchuancongdiem uutien ON uutien.matieuchuan = hcs.matieuchuanuutien
+                    AND uutien.makythi = hcs.makythi AND uutien.loaitieuchuan = 'UU_TIEN'
+                LEFT JOIN tieuchuancongdiem khuyenkhich ON khuyenkhich.matieuchuan = hcs.matieuchuankhuyenkhich
+                    AND khuyenkhich.makythi = hcs.makythi AND khuyenkhich.loaitieuchuan = 'KHUYEN_KHICH'
                 WHERE hcs.mahocsinh = ? AND hcs.makythi = ? AND hcs.magiaovienchunhiem = ?
                 LIMIT 1";
         $stmt = $this->conn->prepare($sql);
@@ -87,6 +94,15 @@ class CtrlQuanLyHoSoThiSinh
     public function DanhSachPhuong(): array
     {
         $result = $this->conn->query('SELECT maphuong, tenphuong FROM phuong ORDER BY tenphuong');
+        return $result->fetch_all(MYSQLI_ASSOC);
+    }
+
+    public function DanhSachTieuChuanCongDiem(): array
+    {
+        $result = $this->conn->query("SELECT matieuchuan, loaitieuchuan, diemcong, dieukienapdung
+                                      FROM tieuchuancongdiem
+                                      WHERE makythi = " . self::MAKYTHI . "
+                                      ORDER BY loaitieuchuan, matieuchuan");
         return $result->fetch_all(MYSQLI_ASSOC);
     }
 
@@ -145,6 +161,8 @@ class CtrlQuanLyHoSoThiSinh
             throw new RuntimeException('Không tìm thấy hồ sơ hoặc bạn không có quyền chỉnh sửa hồ sơ này.');
         }
         $profile = $this->chuanHoaHoSo($input);
+        $uuTienId = $this->chuanHoaTieuChuan($input['matieuchuanuutien'] ?? '', 'UU_TIEN');
+        $khuyenKhichId = $this->chuanHoaTieuChuan($input['matieuchuankhuyenkhich'] ?? '', 'KHUYEN_KHICH');
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare('SELECT manguoidung FROM hocsinh WHERE mahocsinh = ? AND makythi = ?');
@@ -168,8 +186,8 @@ class CtrlQuanLyHoSoThiSinh
             $stmt->close();
 
             $dantoc = $profile['ethnic'] === '' ? null : $profile['ethnic'];
-            $stmt = $this->conn->prepare('UPDATE hocsinh SET dantoc = ? WHERE mahocsinh = ? AND makythi = ?');
-            $stmt->bind_param('sii', $dantoc, $studentId, $examId);
+            $stmt = $this->conn->prepare('UPDATE hocsinh SET dantoc = ?, matieuchuanuutien = ?, matieuchuankhuyenkhich = ? WHERE mahocsinh = ? AND makythi = ?');
+            $stmt->bind_param('siiii', $dantoc, $uuTienId, $khuyenKhichId, $studentId, $examId);
             $stmt->execute();
             $stmt->close();
             $this->conn->commit();
@@ -177,6 +195,24 @@ class CtrlQuanLyHoSoThiSinh
             $this->conn->rollback();
             throw $e;
         }
+    }
+
+    private function chuanHoaTieuChuan($value, string $loai): ?int
+    {
+        $value = trim((string)$value);
+        if ($value === '') return null;
+        if (!ctype_digit($value) || (int)$value < 1) {
+            throw new InvalidArgumentException('Tiêu chuẩn được chọn không hợp lệ.');
+        }
+        $id = (int)$value;
+        $stmt = $this->conn->prepare('SELECT 1 FROM tieuchuancongdiem WHERE matieuchuan = ? AND makythi = ? AND loaitieuchuan = ? LIMIT 1');
+        $examId = self::MAKYTHI;
+        $stmt->bind_param('iis', $id, $examId, $loai);
+        $stmt->execute();
+        $valid = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        if (!$valid) throw new InvalidArgumentException('Tiêu chuẩn được chọn không thuộc kỳ thi hoặc loại tiêu chuẩn hợp lệ.');
+        return $id;
     }
 
     public function NhapExcel(array $file): array
