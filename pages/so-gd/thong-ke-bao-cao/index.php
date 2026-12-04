@@ -83,7 +83,7 @@ require_once __DIR__ . '/../../../components/layout/sidebar.php';
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Thống kê, báo cáo | Sở GD&ĐT · Stackers</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="/stackers_project/assets/css/danh-sach-thi-sinh.css">
+    <link rel="stylesheet" href="/stackers_project/assets/css/danh-sach-thi-sinh.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/danh-sach-thi-sinh.css') ?>">
     <link rel="stylesheet" href="/stackers_project/assets/css/thong-ke-bao-cao.css">
 </head>
 <body class="candidate-page">

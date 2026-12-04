@@ -11,10 +11,10 @@
         <?php foreach (['current_password' => 'Mật khẩu hiện tại', 'new_password' => 'Mật khẩu mới', 'confirm_password' => 'Xác nhận mật khẩu mới'] as $field => $label): ?>
         <div>
             <label for="modal-<?= $field ?>" class="block text-sm font-medium"><?= $label ?> <span class="text-red-500">*</span></label>
-            <div class="relative">
-                <input id="modal-<?= $field ?>" name="<?= $field ?>" type="password" required autocomplete="<?= $field === 'current_password' ? 'current-password' : 'new-password' ?>" aria-describedby="modal-password-help modal-<?= $field ?>-error" class="mt-1 w-full rounded-lg border border-slate-300 pl-3 pr-12 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <div class="password-modal-field">
+                <input id="modal-<?= $field ?>" name="<?= $field ?>" type="password" required autocomplete="<?= $field === 'current_password' ? 'current-password' : 'new-password' ?>" aria-describedby="modal-password-help modal-<?= $field ?>-error" class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <?php if ($field === 'current_password'): ?>
-                <button type="button" id="modal-current-eye" aria-label="Hiển thị mật khẩu hiện tại" aria-pressed="false" class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-500 hover:text-indigo-700">
+                <button type="button" id="modal-current-eye" aria-label="Hiển thị mật khẩu hiện tại" aria-pressed="false">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path data-eye-slash d="m3 3 18 18" style="display:none"/></svg>
                 </button>
                 <?php endif; ?>
@@ -24,12 +24,61 @@
         <?php endforeach; ?>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="modal-show-passwords"> Hiển thị mật khẩu mới</label>
         <div class="flex gap-3 pt-2">
-            <button type="submit" id="password-modal-submit" disabled class="flex-1 rounded-lg bg-indigo-600 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-50">Đổi mật khẩu</button>
+            <button type="submit" id="password-modal-submit" disabled>Đổi mật khẩu</button>
             <button type="button" data-password-close class="rounded-lg border border-slate-300 px-6 py-2 hover:bg-slate-50">Hủy</button>
         </div>
     </form>
 </dialog>
-<style>#password-modal::backdrop { background: rgb(15 23 42 / 55%); } #password-modal { margin: auto; width: calc(100% - 2rem); } </style>
+<style>
+    #password-modal::backdrop { background: rgb(15 23 42 / 55%); }
+    #password-modal { margin: auto; width: calc(100% - 2rem); }
+
+    .password-modal-field {
+        position: relative;
+        margin-top: .25rem;
+    }
+
+    #modal-current_password { padding-right: 3rem; }
+    #modal-current_password::-ms-reveal { display: none; }
+
+    #modal-current-eye {
+        position: absolute;
+        top: 50%;
+        right: .25rem;
+        transform: translateY(-50%);
+        display: grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2rem;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        border-radius: .375rem;
+        background: transparent;
+        color: #64748b;
+        cursor: pointer;
+    }
+
+    #modal-current-eye:hover { color: #4338ca; }
+
+    #password-modal-submit {
+        flex: 1;
+        padding: .5rem 1rem;
+        border: 0;
+        border-radius: .5rem;
+        background: #4f46e5;
+        color: #fff;
+        font-weight: 500;
+        cursor: pointer;
+    }
+
+    #password-modal-submit:enabled:hover { background: #4338ca; }
+    #password-modal-submit:disabled {
+        background: #c7d2fe;
+        color: #312e81;
+        cursor: not-allowed;
+    }
+</style>
 <script>
 (() => {
     const modal = document.getElementById('password-modal');
