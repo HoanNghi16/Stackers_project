@@ -49,14 +49,67 @@ function urlTS(array $params): string
 {
     return '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 }
+
+function renderCandidateDetail(array $chiTiet, string $dongUrl): void
+{
+?>
+    <dialog id="candidate-detail" open aria-labelledby="detail-title">
+        <div class="detail-heading">
+            <div>
+                <p class="eyebrow">HỒ SƠ THÍ SINH</p>
+                <h2 id="detail-title"><?= hTS(($chiTiet['hoten'] ?? '') ?: 'Học sinh chưa có tên') ?></h2>
+            </div>
+            <a class="button" href="<?= hTS($dongUrl) ?>" aria-label="Đóng chi tiết" data-close-candidate-detail>Đóng</a>
+        </div>
+        <div class="candidate-detail-body" tabindex="0" role="region" aria-label="Thông tin chi tiết thí sinh">
+        <dl class="candidate-details">
+            <?php
+            $cacTruongChiTiet = [
+                'mahocsinh' => 'Mã học sinh',
+                'ngaysinh' => 'Ngày sinh',
+                'sobaodanh' => 'Số báo danh',
+                'diachi' => 'Địa chỉ',
+                'tentruong' => 'Trường THCS',
+                'namtuyensinh' => 'Năm tuyển sinh',
+                'dantoc' => 'Dân tộc',
+                'trangthaiduthi' => 'Trạng thái dự thi',
+                'tongdiem' => 'Tổng điểm',
+            ];
+            ?>
+            <?php foreach ($cacTruongChiTiet as $key => $label): ?>
+                <div>
+                    <dt><?= hTS($label) ?></dt>
+                    <dd><?= hTS(giaTriTS($key, $chiTiet[$key] ?? null)) ?></dd>
+                </div>
+            <?php endforeach; ?>
+        </dl>
+        <div class="candidate-preferences">
+            <h3>Nguyện vọng đăng ký</h3>
+            <?php foreach (($chiTiet['nguyenvong'] ?? []) as $nv): ?>
+                <p>
+                    <span>Nguyện vọng <?= hTS($nv['thutunguyenvong'] ?? '') ?></span>
+                    <strong><?= hTS(giaTriTS('tentruong', $nv['tentruong'] ?? null)) ?></strong>
+                </p>
+            <?php endforeach; ?>
+            <?php if (empty($chiTiet['nguyenvong'])): ?>
+                <p>Chưa đăng ký nguyện vọng.</p>
+            <?php endif; ?>
+        </div>
+        </div>
+    </dialog>
+<?php
+}
+
 $tim = paramTS('tim');
 $truong = paramTS('truong');
 $ma = paramTS('chitiet');
+$chiTietRieng = paramTS('fragment') === 'detail';
+$trang = filter_var(paramTS('trang'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 $ds = $dsTruong = [];
 $chiTiet = null;
 $loi = '';
 $tong = $batDau = 0;
-$soTrang = $trang = 1;
+$soTrang = 1;
 
 try {
     require __DIR__ . '/../../../index.php';
@@ -65,16 +118,15 @@ try {
     }
     $conn->set_charset('utf8mb4');
     $model = new DanhSachThiSinhModel($conn);
-    $dsTruong = $model->danhSachTruong();
-    $trangYeuCau = filter_var(paramTS('trang'), FILTER_VALIDATE_INT, [
-        'options' => ['min_range' => 1],
-    ]);
-    $ketQua = $model->timKiem($tim, $truong, $trangYeuCau ?: 1);
-    $ds = $ketQua['rows'];
-    $tong = (int) $ketQua['tong'];
-    $soTrang = (int) $ketQua['soTrang'];
-    $trang = (int) $ketQua['trang'];
-    $batDau = (int) $ketQua['batDau'];
+    if (!$chiTietRieng) {
+        $dsTruong = $model->danhSachTruong();
+        $ketQua = $model->timKiem($tim, $truong, $trang);
+        $ds = $ketQua['rows'];
+        $tong = (int) $ketQua['tong'];
+        $soTrang = (int) $ketQua['soTrang'];
+        $trang = (int) $ketQua['trang'];
+        $batDau = (int) $ketQua['batDau'];
+    }
     if ($ma !== '' && ctype_digit($ma) && (int) $ma > 0) {
         $chiTiet = $model->chiTiet((int) $ma);
     }
@@ -85,6 +137,16 @@ try {
 
 $boLoc = ['tim' => $tim, 'truong' => $truong, 'trang' => $trang];
 $dongUrl = urlTS($boLoc);
+if ($chiTietRieng) {
+    header('Cache-Control: no-store');
+    header('Content-Type: text/html; charset=UTF-8');
+    if ($chiTiet === null) {
+        http_response_code($loi === '' ? 404 : 500);
+    } else {
+        renderCandidateDetail($chiTiet, $dongUrl);
+    }
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -93,7 +155,7 @@ $dongUrl = urlTS($boLoc);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Danh sách thí sinh | Sở GD&amp;ĐT · Stackers</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="/stackers_project/assets/css/danh-sach-thi-sinh.css">
+    <link rel="stylesheet" href="/stackers_project/assets/css/danh-sach-thi-sinh.css?v=<?= filemtime(__DIR__ . '/../../../assets/css/danh-sach-thi-sinh.css') ?>">
 </head>
 <body class="candidate-page">
 <?php renderHeader(); renderSidebar(); ?>
@@ -136,7 +198,7 @@ $dongUrl = urlTS($boLoc);
         <p class="candidate-alert" role="alert">Không tìm thấy học sinh được chọn. <a href="<?= hTS($dongUrl) ?>">Quay lại danh sách</a></p>
     <?php endif; ?>
 
-    <section class="candidate-card candidate-results" aria-labelledby="list-title">
+    <section class="candidate-card candidate-results" aria-labelledby="list-title" data-candidate-list>
         <div class="candidate-list-heading">
             <div>
                 <h2 id="list-title">Danh sách thí sinh</h2>
@@ -209,52 +271,7 @@ $dongUrl = urlTS($boLoc);
     <footer class="candidate-footer">Stackers · Hệ thống quản lý tuyển sinh</footer>
 </main>
 
-<?php if ($chiTiet !== null): ?>
-    <dialog id="candidate-detail" open aria-labelledby="detail-title">
-        <div class="detail-heading">
-            <div>
-                <p class="eyebrow">HỒ SƠ THÍ SINH</p>
-                <h2 id="detail-title"><?= hTS(($chiTiet['hoten'] ?? '') ?: 'Học sinh chưa có tên') ?></h2>
-            </div>
-            <a class="button" href="<?= hTS($dongUrl) ?>" aria-label="Đóng chi tiết">Đóng</a>
-        </div>
-        <div class="candidate-detail-body" tabindex="0" role="region" aria-label="Thông tin chi tiết thí sinh">
-        <dl class="candidate-details">
-            <?php
-            $cacTruongChiTiet = [
-                'mahocsinh' => 'Mã học sinh',
-                'ngaysinh' => 'Ngày sinh',
-                'sobaodanh' => 'Số báo danh',
-                'diachi' => 'Địa chỉ',
-                'tentruong' => 'Trường THCS',
-                'namtuyensinh' => 'Năm tuyển sinh',
-                'dantoc' => 'Dân tộc',
-                'trangthaiduthi' => 'Trạng thái dự thi',
-                'tongdiem' => 'Tổng điểm',
-            ];
-            ?>
-            <?php foreach ($cacTruongChiTiet as $key => $label): ?>
-                <div>
-                    <dt><?= hTS($label) ?></dt>
-                    <dd><?= hTS(giaTriTS($key, $chiTiet[$key] ?? null)) ?></dd>
-                </div>
-            <?php endforeach; ?>
-        </dl>
-        <div class="candidate-preferences">
-            <h3>Nguyện vọng đăng ký</h3>
-            <?php foreach (($chiTiet['nguyenvong'] ?? []) as $nv): ?>
-                <p>
-                    <span>Nguyện vọng <?= hTS($nv['thutunguyenvong'] ?? '') ?></span>
-                    <strong><?= hTS(giaTriTS('tentruong', $nv['tentruong'] ?? null)) ?></strong>
-                </p>
-            <?php endforeach; ?>
-            <?php if (empty($chiTiet['nguyenvong'])): ?>
-                <p>Chưa đăng ký nguyện vọng.</p>
-            <?php endif; ?>
-        </div>
-        </div>
-    </dialog>
-<?php endif; ?>
-<script src="/stackers_project/assets/js/danh-sach-thi-sinh.js" defer></script>
+<?php if ($chiTiet !== null) renderCandidateDetail($chiTiet, $dongUrl); ?>
+<script src="/stackers_project/assets/js/danh-sach-thi-sinh.js?v=<?= filemtime(__DIR__ . '/../../../assets/js/danh-sach-thi-sinh.js') ?>" defer></script>
 </body>
 </html>
