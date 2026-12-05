@@ -1,7 +1,27 @@
 <?php
     session_start();
+    require("../../../index.php");
     require("../../../components/layout/sidebar.php");
     require("../../../components/layout/header.php");
+
+    $makythi = 1;
+    $stmtChiTieu = $conn->prepare("SELECT ct.machitieu, ct.matruong, ct.soluongyeucau,
+                                          COUNT(gv.magiaovien) AS soluonggiaovien
+                                   FROM chitieugiaovienthamgiahd ct
+                                   LEFT JOIN giaovien gv ON gv.matruong = ct.matruong
+                                   WHERE ct.makythi = ?
+                                   GROUP BY ct.machitieu, ct.matruong, ct.soluongyeucau");
+    $stmtChiTieu->bind_param('i', $makythi);
+    $stmtChiTieu->execute();
+    $dsKiemTraChiTieu = $stmtChiTieu->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtChiTieu->close();
+    $duSoGiaoVien = !empty($dsKiemTraChiTieu);
+    foreach ($dsKiemTraChiTieu as $chiTieu) {
+        if ((int)$chiTieu['soluonggiaovien'] <= (int)$chiTieu['soluongyeucau']) {
+            $duSoGiaoVien = false;
+            break;
+        }
+    }
 ?>
 
 <!DOCTYPE html>
@@ -34,6 +54,12 @@
                 </div>
             </section>
 
+            <?php if (!$duSoGiaoVien): ?>
+                <div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-900" role="alert">
+                    Danh sách giáo viên chưa hoàn chỉnh
+                </div>
+            <?php endif; ?>
+
             <!-- Section heading -->
             <div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div>
@@ -50,6 +76,7 @@
                 </span>
             </div>
 
+            <?php if ($duSoGiaoVien): ?>
             <!-- Cards -->
             <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
                 <!-- Ra đề -->
@@ -195,6 +222,7 @@
                 </a>
 
             </div>
+            <?php endif; ?>
 
             <!-- Footer note -->
 

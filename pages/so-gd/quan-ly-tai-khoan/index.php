@@ -122,7 +122,7 @@ $formValues = $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $formAccount;
                 <?php if (!$isEdit): ?>
                     <div class="mb-5 rounded-xl bg-blue-50 p-4 text-sm text-blue-800">Mật khẩu mặc định của tài khoản mới là <strong>1</strong>.</div>
                 <?php else: ?>
-                    <div class="mb-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Vai trò và trường liên kết không thay đổi khi chỉnh sửa thông tin cơ bản.</div>
+                    <div class="mb-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Có thể cập nhật vai trò và trạng thái tài khoản tại đây.</div>
                 <?php endif; ?>
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <?php
@@ -165,8 +165,25 @@ $formValues = $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $formAccount;
                         </div>
                     <?php else: ?>
                         <div>
-                            <label class="mb-1.5 block text-sm font-medium text-slate-700">Vai trò</label>
-                            <div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600"><?= eAccount($roles[$account['vaitro']] ?? $account['vaitro']) ?></div>
+                            <label for="vaitro" class="mb-1.5 block text-sm font-medium text-slate-700">Vai trò</label>
+                            <select id="vaitro" name="vaitro" required class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">
+                                <?php foreach ($roles as $role => $label): ?>
+                                    <?php if ($role === 'HOC_SINH' && $account['vaitro'] !== 'HOC_SINH') continue; ?>
+                                    <option value="<?= eAccount($role) ?>" <?= ($formValues['vaitro'] ?? $account['vaitro']) === $role ? 'selected' : '' ?>><?= eAccount($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($account['vaitro'] === 'HOC_SINH'): ?>
+                                <p class="mt-1.5 text-xs text-amber-700">Tài khoản Học sinh không được phép thay đổi vai trò.</p>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($isEdit): ?>
+                        <div>
+                            <label for="trangthaihoatdong" class="mb-1.5 block text-sm font-medium text-slate-700">Trạng thái</label>
+                            <select id="trangthaihoatdong" name="trangthaihoatdong" required class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm">
+                                <option value="1" <?= (string)($formValues['trangthaihoatdong'] ?? $account['trangthaihoatdong']) === '1' ? 'selected' : '' ?>>Hoạt động</option>
+                                <option value="0" <?= (string)($formValues['trangthaihoatdong'] ?? $account['trangthaihoatdong']) === '0' ? 'selected' : '' ?>>Đã khóa</option>
+                            </select>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -205,6 +222,7 @@ $formValues = $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $formAccount;
                     ] as $field => $label): ?>
                         <div><dt class="text-sm font-medium text-slate-500"><?= eAccount($label) ?></dt><dd class="mt-1 font-semibold text-slate-800"><?= eAccount($account[$field] ?: 'Chưa cập nhật') ?></dd></div>
                     <?php endforeach; ?>
+                    <div><dt class="text-sm font-medium text-slate-500">Trạng thái</dt><dd class="mt-1 font-semibold <?= (int)$account['trangthaihoatdong'] === 1 ? 'text-emerald-700' : 'text-rose-700' ?>"><?= (int)$account['trangthaihoatdong'] === 1 ? 'Hoạt động' : 'Đã khóa' ?></dd></div>
                 </dl>
                 <div class="mt-8 border-t border-slate-100 pt-5"><a href="?mataikhoan=<?= (int)$accountId ?>&action=edit" class="inline-flex rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Chỉnh sửa thông tin cơ bản</a></div>
             </div>

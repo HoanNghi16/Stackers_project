@@ -12,7 +12,7 @@
         public function DangNhap($email, $password) {
 
             $stmt = $this->conn->prepare(
-                "SELECT email, nd.manguoidung, vaitro, hs.ten, hs.anhdaidien, matkhau FROM nguoidung nd LEFT JOIN hosonguoidung hs ON nd.manguoidung = hs.manguoidung WHERE nd.email = ? OR hs.socccd=?"
+                "SELECT email, nd.manguoidung, vaitro, hs.ten, hs.anhdaidien, matkhau, nd.trangthaihoatdong FROM nguoidung nd LEFT JOIN hosonguoidung hs ON nd.manguoidung = hs.manguoidung WHERE nd.email = ? OR hs.socccd=?"
             );
 
             $stmt->bind_param("ss", $email, $email);
@@ -26,6 +26,9 @@
             if ($user) {
                 if (!kiemTraMatKhau($password, $user['matkhau'])){
                     return "Sai mật khẩu";
+                }
+                if ($user['trangthaihoatdong'] == 0) {
+                    return "Tài khoản đã bị khóa!";
                 }
                 $_SESSION['manguoidung'] = $user['manguoidung'];
                 $_SESSION['vaitro'] = $user['vaitro'];

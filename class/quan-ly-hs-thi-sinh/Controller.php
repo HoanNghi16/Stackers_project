@@ -275,6 +275,8 @@ class CtrlQuanLyHoSoThiSinh
         if ($address === '') throw new InvalidArgumentException('Vui lòng nhập địa chỉ.');
         $parsedDob = DateTimeImmutable::createFromFormat('!Y-m-d', $dob);
         if ($dob === '' || !$parsedDob || $parsedDob->format('Y-m-d') !== $dob) throw new InvalidArgumentException('Vui lòng chọn ngày sinh hợp lệ.');
+        $ngayDu13Tuoi = $parsedDob->modify('+13 years');
+        if ($ngayDu13Tuoi > new DateTimeImmutable('today')) throw new InvalidArgumentException('Không thể lưu hồ sơ do dữ liệu không hợp lệ.');
         if ($phone !== '' && !preg_match('/^\d{9,15}$/', $phone)) throw new InvalidArgumentException('Số điện thoại không hợp lệ.');
         if ($cccd !== '' && !preg_match('/^\d{12}$/', $cccd)) throw new InvalidArgumentException('CCCD phải gồm 12 chữ số.');
         if ($wardId < 1) throw new InvalidArgumentException('Vui lòng chọn phường.');

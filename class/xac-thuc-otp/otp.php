@@ -34,6 +34,22 @@ class CtrlXacThucOTP
         return $user ?: null;
     }
 
+    /** Ghi lại từng mã OTP được gửi lên để xác minh cùng kết quả. */
+    public function GhiNhatKyNhapOTP(array $user, string $otpCode, bool $passed): void
+    {
+        $userId = (int)($user['manguoidung'] ?? 0);
+        if ($userId < 1) {
+            throw new RuntimeException('Không xác định được người dùng để ghi nhật ký xác thực OTP.');
+        }
+
+        $action = 'XAC_THUC_OTP';
+        $content = $otpCode . ($passed ? '-PASS' : '-FAIL');
+        $stmt = $this->conn->prepare('INSERT INTO nhatkyhethong (manguoidung, hanhdong, noidung) VALUES (?, ?, ?)');
+        $stmt->bind_param('iss', $userId, $action, $content);
+        $stmt->execute();
+        $stmt->close();
+    }
+
     /** Ghi session tương ứng sau khi OTP đã được xác minh phía máy chủ. */
     public function HoanTatXacThuc(array $user): void
     {

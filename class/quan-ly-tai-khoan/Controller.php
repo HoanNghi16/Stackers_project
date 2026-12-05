@@ -68,7 +68,7 @@ class CtrlQuanLyTaiKhoan
 
     public function ChiTietTaiKhoan(int $id): ?array
     {
-        $sql = "SELECT nd.manguoidung, nd.vaitro, nd.email, nd.sodienthoai,
+        $sql = "SELECT nd.manguoidung, nd.vaitro, ORD(nd.trangthaihoatdong) AS trangthaihoatdong, nd.email, nd.sodienthoai,
                        hs.ho, hs.ten, hs.socccd, hs.ngaysinh, hs.diachi,
                        p.maphuong, p.tenphuong,
                        CASE WHEN nd.vaitro = 'HOC_SINH' THEN ths.matruong ELSE thg.matruong END AS matruong,
@@ -147,6 +147,21 @@ class CtrlQuanLyTaiKhoan
                 $stmt->execute();
                 $stmt->close();
             }
+
+            $logFields = [
+                'ho' => (string)$input['ho'],
+                'ten' => (string)$input['ten'],
+                'sodienthoai' => $phone,
+                'email' => $email,
+                'socccd' => (string)$input['socccd'],
+                'ngaysinh' => (string)$input['ngaysinh'],
+                'diachi' => (string)$input['diachi'],
+                'maphuong' => (string)(int)$input['maphuong'],
+                'vaitro' => $role,
+                'matruong' => $schoolId === null ? '' : (string)$schoolId,
+            ];
+            $this->ghiNhatKy('TAO_TAI_KHOAN', $this->dinhDangGiaTri($logFields, ', '));
+
             $this->conn->commit();
             return $userId;
         } catch (Throwable $e) {
@@ -163,26 +178,88 @@ class CtrlQuanLyTaiKhoan
         $phoneValue = $phone === '' ? null : $phone;
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare('UPDATE nguoidung SET email = ?, sodienthoai = ? WHERE manguoidung = ?');
-            $stmt->bind_param('ssi', $email, $phoneValue, $id);
-            $stmt->execute();
-            if ($stmt->affected_rows === 0 && !$this->ChiTietTaiKhoan($id)) {
+            $before = $this->ChiTietTaiKhoan($id);
+            if (!$before) {
                 throw new RuntimeException('Không tìm thấy tài khoản.');
             }
+
+            $oldRole = (string)$before['vaitro'];
+            $newRole = trim((string)($input['vaitro'] ?? $oldRole));
+            if ($newRole !== $oldRole && $oldRole === 'HOC_SINH') {
+                throw new InvalidArgumentException('Tài khoản Học sinh không được phép thay đổi vai trò.');
+            }
+            if ($newRole !== $oldRole && !in_array($newRole, ['SO_GD', 'THCS', 'THPT'], true)) {
+                throw new InvalidArgumentException('Vai trò chỉ được phép là THCS, THPT hoặc SO_GD.');
+            }
+            $status = (string)($input['trangthaihoatdong'] ?? '');
+            if (!in_array($status, ['0', '1'], true)) {
+                throw new InvalidArgumentException('Trạng thái tài khoản không hợp lệ.');
+            }
+
+            $newValues = [
+                'ho' => (string)$input['ho'],
+                'ten' => (string)$input['ten'],
+                'sodienthoai' => $phone,
+                'email' => $email,
+                'socccd' => (string)$input['socccd'],
+                'ngaysinh' => (string)$input['ngaysinh'],
+                'diachi' => (string)$input['diachi'],
+                'maphuong' => (string)(int)$input['maphuong'],
+                'vaitro' => $newRole,
+                'trangthaihoatdong' => $status,
+            ];
+            $changedFields = [];
+            foreach ($newValues as $field => $newValue) {
+                $oldValue = (string)($before[$field] ?? '');
+                if ($oldValue !== $newValue) {
+                    $changedFields[$field] = $oldValue . ' -> ' . $newValue;
+                }
+            }
+
+            if ($newRole !== $oldRole) {
+                $stmt = $this->conn->prepare('UPDATE nguoidung SET vaitro = ? WHERE manguoidung = ?');
+                $stmt->bind_param('si', $newRole, $id);
+                $stmt->execute();
+                $stmt->close();
+            }
+
+            $stmt = $this->conn->prepare('UPDATE nguoidung SET email = ?, sodienthoai = ?, trangthaihoatdong = ? WHERE manguoidung = ?');
+            $stmt->bind_param('ssii', $email, $phoneValue, $status, $id);
+            $stmt->execute();
             $stmt->close();
 
             $stmt = $this->conn->prepare('UPDATE hosonguoidung SET ho = ?, ten = ?, diachi = ?, maphuong = ?, socccd = ?, ngaysinh = ? WHERE manguoidung = ?');
             $stmt->bind_param('sssissi', $input['ho'], $input['ten'], $input['diachi'], $input['maphuong'], $input['socccd'], $input['ngaysinh'], $id);
             $stmt->execute();
-            if ($stmt->affected_rows === 0 && !$this->ChiTietTaiKhoan($id)) {
-                throw new RuntimeException('Không tìm thấy hồ sơ tài khoản.');
-            }
             $stmt->close();
+
+            if ($changedFields) {
+                $this->ghiNhatKy('CHINH_SUA_TAI_KHOAN', $this->dinhDangGiaTri($changedFields, ';'));
+            }
             $this->conn->commit();
         } catch (Throwable $e) {
             $this->conn->rollback();
             throw $e;
         }
+    }
+
+    private function dinhDangGiaTri(array $fields, string $separator): string
+    {
+        $parts = [];
+        foreach ($fields as $field => $value) {
+            $parts[] = $field . ': ' . $value;
+        }
+        return '(' . implode($separator, $parts) . ')';
+    }
+
+    private function ghiNhatKy(string $action, string $content): void
+    {
+        $userId = (int)($_SESSION['manguoidung'] ?? 0);
+        $actorId = $userId > 0 ? $userId : null;
+        $stmt = $this->conn->prepare('INSERT INTO nhatkyhethong (manguoidung, hanhdong, noidung) VALUES (?, ?, ?)');
+        $stmt->bind_param('iss', $actorId, $action, $content);
+        $stmt->execute();
+        $stmt->close();
     }
 
     private function insertProfile(int $userId, array $input): void

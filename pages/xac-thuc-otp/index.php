@@ -161,7 +161,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $jsonResponse(['ok' => false, 'message' => 'Hãy yêu cầu gửi mã OTP trước.'], 409);
             }
 
+            $inputCode = trim((string)($_POST['code'] ?? ''));
             if (time() > (int)$pending['expires_at']) {
+                $otpController->GhiNhatKyNhapOTP($user, $inputCode, false);
                 unset($_SESSION['otp_pending_code']);
                 $jsonResponse(['ok' => false, 'message' => 'Mã OTP đã hết hạn. Hãy yêu cầu mã mới.']);
             }
@@ -169,12 +171,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pending['attempts'] = (int)$pending['attempts'] + 1;
             $_SESSION['otp_pending_code'] = $pending;
             if ($pending['attempts'] > 5) {
+                $otpController->GhiNhatKyNhapOTP($user, $inputCode, false);
                 unset($_SESSION['otp_pending_code']);
                 $jsonResponse(['ok' => false, 'message' => 'Bạn đã nhập sai quá số lần cho phép. Hãy yêu cầu mã mới.']);
             }
 
-            $inputCode = trim((string)($_POST['code'] ?? ''));
             if ($inputCode === '' || !password_verify($inputCode, (string)$pending['hash'])) {
+                $otpController->GhiNhatKyNhapOTP($user, $inputCode, false);
                 $jsonResponse([
                     'ok' => false,
                     'message' => 'Mã OTP không chính xác.',
@@ -182,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             }
 
+            $otpController->GhiNhatKyNhapOTP($user, $inputCode, true);
             $otpController->HoanTatXacThuc($user);
             unset($_SESSION['otp_pending_user'], $_SESSION['otp_pending_code']);
             $redirectTo = $option === 'dang-nhap' ? '../login/' : $returnTo;
