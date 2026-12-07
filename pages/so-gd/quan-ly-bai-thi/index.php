@@ -1,5 +1,5 @@
 <?php
-// Quản lý bài thi (Sở GD&ĐT): cập nhật vắng thi, điểm trừ vi phạm và sinh danh sách phách - 1 FILE DUY NHẤT
+// Quản lý bài thi (Sở GD&ĐT): cập nhật vắng thi, mức trừ điểm vi phạm (%) và sinh danh sách phách - 1 FILE DUY NHẤT
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -13,7 +13,7 @@ const DB_USER = 'leonovar6_ptud';
 const DB_PASS = 'asdlfjlasdjfld';
 
 const REQUIRE_SO_GD = false;
-const MAX_DEDUCTION = 10;     // điểm trừ tối đa
+const DEDUCTION_LEVELS = [0, 25, 50, 75, 100]; // các mức trừ điểm (%)
 const HOME_URL = '';          // trang quay về khi bấm Hủy (để trống = ở lại trang)
 
 /* ===================== KẾT NỐI DB ===================== */
@@ -25,7 +25,7 @@ try {
         [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_TIMEOUT            => 8,
+            PDO::ATTR_TIMEOUT            => 20,
         ]
     );
 } catch (PDOException $e) {
@@ -178,7 +178,7 @@ function loadStudents(PDO $pdo, array $kythi, int $subjectId, int $roomId): arra
             'phach'     => (string)($r['sophach'] ?? ''),
             'graded'    => $r['diem'] !== null,
             'absent'    => (int)$r['vang'] === 1,
-            'deduction' => (float)$r['tru'],
+            'deduction' => (int)round((float)$r['tru']),   // mức trừ (%)
             'note'      => (string)$r['lydo'],
         ];
     }, $st->fetchAll());
@@ -206,10 +206,10 @@ function saveExam(PDO $pdo, array $kythi, array $in): array
         $name = $byId[$id]['name'];
         $absent = !empty($it['absent']);
         $ded = $it['deduction'] ?? 0;
-        if (!is_numeric($ded) || (float)$ded < 0 || (float)$ded > MAX_DEDUCTION) {
-            return fail('INVALID', "Thí sinh $name: điểm trừ phải là số từ 0 đến " . MAX_DEDUCTION . ".");
+        if (!is_numeric($ded) || (float)$ded != (int)$ded || !in_array((int)$ded, DEDUCTION_LEVELS, true)) {
+            return fail('INVALID', "Thí sinh $name: mức trừ điểm phải là 0%, 25%, 50%, 75% hoặc 100%.");
         }
-        $ded = $absent ? 0.0 : round((float)$ded, 2);
+        $ded = $absent ? 0 : (int)$ded;
         if ($absent && $byId[$id]['graded']) {
             return fail('INVALID', "Thí sinh $name đã có điểm bài thi nên không thể đánh dấu vắng thi.");
         }
@@ -257,10 +257,10 @@ function saveExam(PDO $pdo, array $kythi, array $in): array
             ->execute([$uid > 0 ? $uid : null, $log]);
 
         $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        return fail('SAVE_ERROR', 'Lỗi hệ thống, không lưu được dữ liệu. Vui lòng thử lại sau.');
-    }
+   } catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    return fail('SAVE_ERROR', 'Lỗi hệ thống, không lưu được dữ liệu. Vui lòng thử lại sau.', $e->getMessage());
+}
 
     return [
         'ok'      => true,
@@ -356,7 +356,7 @@ $initJson = json_encode([
     'kythi'    => ['id' => $kid, 'year' => (int)$kythi['namtuyensinh']],
     'venues'   => $venues,
     'subjects' => $subjects,
-    'maxDeduction' => MAX_DEDUCTION,
+    'levels'   => DEDUCTION_LEVELS,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 ?>
 <?php
@@ -394,7 +394,7 @@ $initJson = json_encode([
         <div>
             <h1 class="font-bold text-2xl mb-1">Quản lý bài thi</h1>
             <p class="text-gray-500 text-sm">
-                Kỳ thi tuyển sinh năm <b><?= (int)$kythi['namtuyensinh'] ?></b> - Cập nhật trạng thái dự thi, điểm trừ vi phạm và sinh danh sách phách
+                Kỳ thi tuyển sinh năm <b><?= (int)$kythi['namtuyensinh'] ?></b> - Cập nhật trạng thái dự thi, mức trừ điểm vi phạm và sinh danh sách phách
             </p>
         </div>
         <div class="flex items-center gap-3">
@@ -443,7 +443,7 @@ $initJson = json_encode([
         <div class="p-4 border-b bg-gray-50 rounded-t-xl flex flex-wrap items-center justify-between gap-2">
             <div>
                 <div class="font-bold text-gray-800" id="exam-title"></div>
-                <div class="text-xs text-gray-500 mt-0.5">Tích "Vắng" thì điểm trừ được khóa về 0. Điểm trừ hợp lệ từ 0 đến <?= (int)MAX_DEDUCTION ?>.</div>
+                <div class="text-xs text-gray-500 mt-0.5">Tích "Vắng" thì mức trừ được khóa về 0%. Mức trừ: <?= htmlspecialchars(implode('%, ', DEDUCTION_LEVELS)) ?>%.</div>
             </div>
             <div id="exam-counter" class="text-xs text-gray-500"></div>
         </div>
@@ -456,7 +456,7 @@ $initJson = json_encode([
                         <th class="p-3">Họ và tên thí sinh</th>
                         <th class="p-3">Số phách</th>
                         <th class="p-3">Vắng thi</th>
-                        <th class="p-3 w-44">Điểm trừ vi phạm</th>
+                        <th class="p-3 w-44">Mức trừ điểm vi phạm</th>
                         <th class="p-3">Ghi chú lỗi</th>
                     </tr>
                 </thead>
@@ -483,7 +483,7 @@ $initJson = json_encode([
                     <tr class="bg-gray-100 border-b text-sm text-gray-600">
                         <th class="p-3">Số phách</th><th class="p-3">SBD</th><th class="p-3">Họ tên thí sinh</th>
                         <th class="p-3">Điểm thi</th><th class="p-3">Môn thi</th><th class="p-3">Phòng thi</th>
-                        <th class="p-3">Trạng thái vắng</th><th class="p-3">Điểm trừ</th>
+                        <th class="p-3">Trạng thái vắng</th><th class="p-3">Mức trừ</th>
                     </tr>
                 </thead>
                 <tbody id="result-body" class="text-sm"></tbody>
@@ -496,7 +496,7 @@ $initJson = json_encode([
 <script>
     const INIT = <?= $initJson ?>;
     const HOME_URL = <?= json_encode(HOME_URL) ?>;
-    const MAX_DED = INIT.maxDeduction;
+    const LEVELS = INIT.levels;
 
     const S = {
         venue: '', subject: '', room: '',
@@ -527,15 +527,9 @@ $initJson = json_encode([
     }
     function snap() { return JSON.stringify(S.students.map(s => [s.id, s.absent, String(s.deduction), s.note])); }
     function isDirty() { return S.loaded && snap() !== S.origSnap; }
-    function parseDed(v) {
-        const t = String(v).trim().replace(',', '.');
-        if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
-        return Number(t);
-    }
+    function parseDed(v) { return Number(v); }
     function dedError(v) {
-        const n = parseDed(v);
-        if (isNaN(n) || n < 0 || n > MAX_DED) return 'Nhập số từ 0 đến ' + MAX_DED;
-        return '';
+        return LEVELS.includes(Number(v)) ? '' : 'Chọn mức trừ hợp lệ';
     }
     const CONFIRM_MSG = 'Dữ liệu vừa thay đổi chưa được lưu. Bạn có chắc chắn muốn thoát?';
 
@@ -651,6 +645,7 @@ $initJson = json_encode([
 
     function rowHtml(s, i) {
         const bad = !!s.errMsg;
+        const validLevel = LEVELS.includes(Number(s.deduction));
         return `<tr class="border-b ${s.absent ? 'bg-gray-50' : ''}">
             <td class="p-3 text-gray-500">${i + 1}</td>
             <td class="p-3 font-semibold">${escapeHtml(s.sbd)}</td>
@@ -662,9 +657,12 @@ $initJson = json_encode([
                 </label>
             </td>
             <td class="p-3 align-top">
-                <input id="ded-${i}" type="text" inputmode="decimal" value="${escapeHtml(s.deduction)}" ${s.absent ? 'disabled' : ''}
-                    oninput="setDeduction(${i}, this.value)"
-                    class="border rounded-lg p-2 w-28 text-sm outline-none focus:ring-1 focus:ring-gray-900 disabled:bg-gray-100 ${bad ? 'border-red-500 bg-red-50' : ''}">
+                <select id="ded-${i}" ${s.absent ? 'disabled' : ''}
+                    onchange="setDeduction(${i}, this.value)"
+                    class="border rounded-lg p-2 w-28 text-sm bg-white outline-none focus:ring-1 focus:ring-gray-900 disabled:bg-gray-100 ${bad ? 'border-red-500 bg-red-50' : ''}">
+                    ${validLevel ? '' : `<option value="${escapeHtml(s.deduction)}" selected>${escapeHtml(s.deduction)}% (không hợp lệ)</option>`}
+                    ${LEVELS.map(l => `<option value="${l}" ${Number(s.deduction) === l && validLevel ? 'selected' : ''}>${l}%</option>`).join('')}
+                </select>
                 <div id="err-${i}" class="text-xs text-red-600 mt-1 ${bad ? '' : 'hidden'}">${escapeHtml(s.errMsg)}</div>
             </td>
             <td class="p-3">
@@ -717,7 +715,7 @@ $initJson = json_encode([
     async function saveAll() {
         if (!S.loaded) return;
 
-        // Luồng 10.1: kiểm tra điểm trừ
+        // Luồng 10.1: kiểm tra mức trừ
         let firstBad = -1;
         S.students.forEach((s, i) => {
             s.errMsg = s.absent ? '' : dedError(s.deduction);
@@ -742,7 +740,7 @@ $initJson = json_encode([
         });
         btn.disabled = false;
 
-        if (!res.ok) { alert(res.message); return; }
+        if (!res.ok) { alert(res.message + (res.detail ? '\n\n[Chi tiết] ' + res.detail : '')); return; }
 
         setStudents(res.data.students);
         renderTable();
@@ -763,7 +761,7 @@ $initJson = json_encode([
             <td class="p-3">${escapeHtml(d.subjectName)}</td>
             <td class="p-3">${escapeHtml(d.roomName)}</td>
             <td class="p-3">${s.absent ? '<span class="text-red-600 font-semibold">Vắng thi</span>' : 'Có mặt'}</td>
-            <td class="p-3">${s.deduction > 0 ? `<span class="text-orange-600 font-semibold">-${s.deduction}đ</span>` : '0'}</td>
+            <td class="p-3">${s.deduction > 0 ? `<span class="text-orange-600 font-semibold">-${s.deduction}%</span>` : '0%'}</td>
         </tr>`).join('');
         const card = document.getElementById('result-card');
         card.classList.remove('hidden');
@@ -779,7 +777,7 @@ $initJson = json_encode([
             if (/^[=+\-@]/.test(t)) t = "'" + t;
             return '"' + t.replace(/"/g, '""') + '"';
         };
-        const lines = [['Số phách', 'SBD', 'Họ tên thí sinh', 'Điểm thi', 'Môn thi', 'Phòng thi', 'Trạng thái vắng', 'Điểm trừ']];
+        const lines = [['Số phách', 'SBD', 'Họ tên thí sinh', 'Điểm thi', 'Môn thi', 'Phòng thi', 'Trạng thái vắng', 'Mức trừ (%)']];
         d.students.forEach(s => lines.push([
             s.phach, s.sbd, s.name, d.venueName, d.subjectName, d.roomName, s.absent ? 'Vắng thi' : 'Có mặt', s.deduction
         ]));
