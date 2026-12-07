@@ -70,6 +70,7 @@ class NhapDiemThiModel
                 INNER JOIN hocsinh hs
                     ON hs.mahocsinh = bt.mahocsinh
                    AND hs.makythi = ?
+                   AND EXISTS (SELECT 1 FROM nguyenvong nv WHERE nv.mahocsinh = hs.mahocsinh)
             ) ON bt.mamonhoc = m.mamonhoc
             WHERE m.lamonthi = 1
             GROUP BY m.mamonhoc, m.tenmonhoc
@@ -128,6 +129,7 @@ class NhapDiemThiModel
             INNER JOIN hocsinh hs       ON hs.mahocsinh = bt.mahocsinh
             INNER JOIN hosonguoidung ho ON ho.manguoidung = hs.manguoidung
             WHERE hs.makythi = ? AND bt.mamonhoc = ?
+              AND EXISTS (SELECT 1 FROM nguyenvong nv WHERE nv.mahocsinh = hs.mahocsinh)
               $where
         ";
 
