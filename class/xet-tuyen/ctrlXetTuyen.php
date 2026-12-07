@@ -251,10 +251,9 @@ class CtrlXetTuyen
             }
 
             $diem = (float)$d['diem'];
-            // tyletrudiem: nhận cả dạng phần trăm (25 = 25%) lẫn tỷ lệ (0.25)
-            $tyLe = (float)($d['tyletrudiem'] ?? 0);
-            $tyLe = $tyLe > 1 ? $tyLe / 100 : $tyLe;
-            $diemSauTru = $diem * (1 - max(0.0, min(1.0, $tyLe)));
+            // tyletrudiem: số điểm bị trừ do vi phạm (trang Quản lý bài thi nhập 0 - 10)
+            $diemTru = max(0.0, (float)($d['tyletrudiem'] ?? 0));
+            $diemSauTru = max(0.0, $diem - $diemTru);
 
             $tong += $diemSauTru * $heSo[$maMon];
             $points[] = [
