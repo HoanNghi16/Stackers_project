@@ -4,7 +4,7 @@
  * Một file PHP duy nhất.
  *
  * - Giữ giao diện Khung 1 và Khung 2.
- * - Điểm thi: chỉ chọn trường THPT có phòng.
+ * - Điểm thi: chọn trường THPT hoặc THCS có phòng.
  * - Trường dự thi: chỉ chọn THCS, tối đa 2 trường / điểm thi.
  * - Xếp phòng và cấp SBD cho học sinh thuộc các trường THCS đã chọn.
  * - Không xóa dữ liệu học sinh, bài thi, điểm thi hoặc bản ghi xếp phòng cũ.
@@ -201,8 +201,9 @@ function computeAllocation(PDO $pdo, array $exam, int $venueId, array $schoolIds
     $st->execute([$venueId]);
     $venue = $st->fetch();
 
-    if (!$venue || $venue['loai'] !== 'THPT') {
-        return failResult('INVALID_VENUE', 'Điểm thi phải là một trường THPT hợp lệ.');
+    // Điểm thi có thể là trường THPT hoặc THCS.
+    if (!$venue || !in_array($venue['loai'], ['THPT', 'THCS'], true)) {
+        return failResult('INVALID_VENUE', 'Điểm thi phải là một trường THPT hoặc THCS hợp lệ.');
     }
 
     $marks = implode(',', array_fill(0, $n, '?'));
@@ -725,7 +726,7 @@ if (function_exists('renderSidebar')) renderSidebar();
     <section class="border border-gray-200 bg-white rounded-2xl shadow-sm mb-6 overflow-hidden">
         <div class="p-4 border-b border-gray-200 bg-gray-50 font-bold text-sm text-gray-700 flex flex-wrap items-center justify-between gap-2">
             <span>🏫 Khung 1: Thêm &amp; Chọn trường làm điểm thi thủ công</span>
-            <span class="text-xs font-normal text-gray-500">Chỉ chọn trường THPT có phòng thi</span>
+            <span class="text-xs font-normal text-gray-500">Chọn trường THPT hoặc THCS có phòng thi</span>
         </div>
         <div class="p-4 flex flex-wrap items-center gap-3">
             <select id="manual-venue-select" class="flex-1 min-w-[280px] border border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-white"></select>
@@ -770,6 +771,7 @@ const state = {
     previewSaved: false
 };
 
+// Nạp cấu hình đã lưu: điểm thi là THPT hoặc THCS có phòng; trường dự thi chỉ là THCS.
 (INIT.saved || []).forEach(g => {
     const venue = Number(g.venue);
     const validThcs = (g.thcs || [])
@@ -777,7 +779,7 @@ const state = {
         .filter(id => byId.has(id) && byId.get(id).type === 'THCS')
         .slice(0, MAX_PER_VENUE);
     const venueInfo = byId.get(venue);
-    if (venueInfo && venueInfo.type === 'THPT' && venueInfo.rooms > 0) {
+    if (venueInfo && venueInfo.rooms > 0) {
         state.groups.set(venue, validThcs);
     }
 });
@@ -824,8 +826,13 @@ function assignedMap() {
     state.groups.forEach((ids, venue) => ids.forEach(id => map.set(Number(id), Number(venue))));
     return map;
 }
+// Điểm thi có thể là THPT hoặc THCS, miễn là có phòng thi.
 function venueCandidates() {
-    return INIT.schools.filter(s => s.type === 'THPT' && Number(s.rooms) > 0);
+    return INIT.schools.filter(s => Number(s.rooms) > 0);
+}
+function typeBadge(type) {
+    const cls = type === 'THPT' ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800';
+    return `<span class="text-xs rounded-full px-2.5 py-0.5 font-medium ${cls}">${escapeHtml(type)}</span>`;
 }
 function buildGroups() {
     return [...state.groups].map(([venue, thcs]) => ({
@@ -910,16 +917,21 @@ function clearVenue(venueId) {
 function renderManualSelect() {
     const select = document.getElementById('manual-venue-select');
     const selected = new Set(state.groups.keys());
-    const available = venueCandidates().filter(v => !selected.has(Number(v.id)));
+    const available = venueCandidates()
+        .filter(v => !selected.has(Number(v.id)))
+        .sort((a,b) =>
+            (a.type === b.type ? 0 : (a.type === 'THPT' ? -1 : 1)) ||
+            a.name.localeCompare(b.name, 'vi')
+        );
     select.innerHTML = available.length
-        ? available.map(v => `<option value="${v.id}">${escapeHtml(v.name)} (${v.type} - ${escapeHtml(v.ward)} - ${v.rooms} phòng)</option>`).join('')
-        : '<option value="">Tất cả trường THPT có phòng đã được chọn</option>';
+        ? available.map(v => `<option value="${v.id}">${escapeHtml(v.name)} (${escapeHtml(v.type)} - ${escapeHtml(v.ward)} - ${v.rooms} phòng)</option>`).join('')
+        : '<option value="">Tất cả trường có phòng đã được chọn</option>';
 }
 function confirmManualAdd() {
     const venueId = Number(document.getElementById('manual-venue-select').value);
     const venue = byId.get(venueId);
-    if (!venue || venue.type !== 'THPT' || venue.rooms <= 0) {
-        showModal('Thông báo', 'Vui lòng chọn trường THPT có phòng thi hợp lệ.');
+    if (!venue || venue.rooms <= 0) {
+        showModal('Thông báo', 'Vui lòng chọn trường có phòng thi hợp lệ.');
         return;
     }
     if (!state.groups.has(venueId)) {
@@ -953,7 +965,7 @@ function venueCard(venue, assigned) {
             <div class="flex flex-wrap items-center gap-3">
                 <span class="font-bold text-gray-900 text-sm">${escapeHtml(venue.code)}</span>
                 <span class="font-semibold text-gray-900 text-sm">${escapeHtml(venue.name)}</span>
-                <span class="text-xs rounded-full px-2.5 py-0.5 font-medium bg-blue-100 text-blue-800">THPT</span>
+                ${typeBadge(venue.type)}
             </div>
             <div class="flex items-center gap-3">
                 <span class="text-xs text-gray-500">${venue.rooms} phòng · Sức chứa: <b>${venue.capacity}</b></span>
@@ -1001,7 +1013,7 @@ function venueCard(venue, assigned) {
                             ${sameWard.length ? `<optgroup label="Cùng khu vực">${sameWard.map(option).join('')}</optgroup>` : ''}
                             ${otherWard.length ? `<optgroup label="Khu vực khác">${otherWard.map(option).join('')}</optgroup>` : ''}
                         </select>
-                    </div>` : '<div class="text-xs text-amber-700 font-medium pt-2 border-t border-purple-100">Đã đủ giới hạn 2 trường dự thi.</div>'}
+                    </div>` : '<div class="text-xs text-amber-700 font-medium pt-2 border-t border-purple-100">Đã đủ giới hạn ' + MAX_PER_VENUE + ' trường dự thi.</div>'}
             </div>
         </div>
         ${load > venue.capacity ? `<div class="px-5 py-2 bg-red-50 border-t border-red-100 text-red-600 text-xs font-bold">⚠️ Số học sinh đăng ký (${load}) vượt sức chứa (${venue.capacity}).</div>` : ''}
@@ -1201,7 +1213,7 @@ function showResult(data) {
 function autoAssign() {
     showModal(
         'Xác nhận tự động',
-        'Hệ thống sẽ tự động ghép tối đa 2 trường THCS vào mỗi điểm thi THPT theo khu vực và sức chứa phòng. Tiếp tục?',
+        'Hệ thống sẽ tự động ghép tối đa ' + MAX_PER_VENUE + ' trường THCS vào mỗi điểm thi theo khu vực và sức chứa phòng (ưu tiên trường THPT, dùng trường THCS khi thiếu). Tiếp tục?',
         true,
         confirmed => {
             if (!confirmed) return;
@@ -1215,7 +1227,7 @@ function autoAssign() {
             const venues = venueCandidates();
 
             if (!thcs.length || !venues.length) {
-                showModal('Không thể tự động chia', 'Cần có trường THCS và trường THPT có phòng thi.');
+                showModal('Không thể tự động chia', 'Cần có trường THCS và trường (THPT hoặc THCS) có phòng thi.');
                 return;
             }
 
@@ -1229,6 +1241,7 @@ function autoAssign() {
                 const candidates = venues
                     .filter(v => !usedVenues.has(Number(v.id)) && Number(v.capacity) >= studentCount)
                     .sort((a,b) =>
+                        (a.type === 'THPT' ? 0 : 1) - (b.type === 'THPT' ? 0 : 1) ||
                         (Number(a.wardId) === wardId ? 0 : 1) - (Number(b.wardId) === wardId ? 0 : 1) ||
                         Number(a.capacity) - Number(b.capacity)
                     );
