@@ -8,10 +8,10 @@
         if (!isset($_SESSION['vaitro'])) return;
 
         switch ($_SESSION['vaitro']) {
-            case 'HOC_SINH': header("Location: ../hoc-sinh"); exit;
-            case 'THPT':     header("Location: ../thpt");     exit;
-            case 'THCS':     header("Location: ../thcs");     exit;
-            case 'SO_GD':    header("Location: ../so-gd");    exit;
+            case 'HOC_SINH': header("Location: /stackers_project/pages/hoc-sinh"); exit;
+            case 'THPT':     header("Location: /stackers_project/pages/thpt");     exit;
+            case 'THCS':     header("Location: /stackers_project/pages/thcs");     exit;
+            case 'SO_GD':    header("Location: /stackers_project/pages/so-gd");    exit;
         }
     }
 
