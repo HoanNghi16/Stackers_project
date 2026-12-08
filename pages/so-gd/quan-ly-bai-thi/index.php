@@ -77,6 +77,13 @@ function fail(string $code, string $message, string $detail = ''): array
     return ['ok' => false, 'code' => $code, 'message' => $message, 'detail' => $detail];
 }
 
+/** Giá trị DB dạng tỷ lệ (0.75) hoặc legacy dạng phần trăm (75) -> mức UI (75). */
+function deductionPercent($value): int
+{
+    $rate = (float) $value;
+    return (int) round(($rate > 1 ? $rate / 100 : $rate) * 100);
+}
+
 function newPhach(array &$used): string
 {
     for ($i = 0; $i < 2000; $i++) {
@@ -178,7 +185,7 @@ function loadStudents(PDO $pdo, array $kythi, int $subjectId, int $roomId): arra
             'phach'     => (string)($r['sophach'] ?? ''),
             'graded'    => $r['diem'] !== null,
             'absent'    => (int)$r['vang'] === 1,
-            'deduction' => (int)round((float)$r['tru']),   // mức trừ (%)
+            'deduction' => deductionPercent($r['tru']),
             'note'      => (string)$r['lydo'],
         ];
     }, $st->fetchAll());
@@ -230,7 +237,8 @@ function saveExam(PDO $pdo, array $kythi, array $in): array
                  lydotrudiem = VALUES(lydotrudiem), sophach = IF(VALUES(vang) = 1, NULL, sophach)"
         );
         foreach ($clean as $id => $c) {
-            $up->execute([$id, $subjectId, $c['absent'] ? 1 : 0, $c['ded'], $c['note'] !== '' ? $c['note'] : null]);
+            // Lưu tỷ lệ dưới dạng chuẩn hóa: 75% -> 0.75.
+            $up->execute([$id, $subjectId, $c['absent'] ? 1 : 0, $c['ded'] / 100, $c['note'] !== '' ? $c['note'] : null]);
         }
 
         // Sinh số phách ngẫu nhiên, duy nhất cho bài thi chưa có phách (thí sinh có mặt)
