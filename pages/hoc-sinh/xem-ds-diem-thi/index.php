@@ -21,7 +21,7 @@ try {
         [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_TIMEOUT            => 8,
+            PDO::ATTR_TIMEOUT            => 20,
         ]
     );
 } catch (PDOException $e) {

@@ -22,6 +22,7 @@ function renderSidebar() {
         ],
 
         'SO_GD' => [
+            ['ten' => 'Quản lý chỉ tiêu', 'url' => '/stackers_project/pages/so-gd/quan-ly-chi-tieu'],
             ['ten' => 'Thống kê, báo cáo', 'url' => '/stackers_project/pages/so-gd/thong-ke-bao-cao'],
             ['ten' => 'Công bố điểm chuẩn', 'url' => '/stackers_project/pages/so-gd/cong-bo-diem-chuan'],
             ['ten' => 'Nhập điểm phúc khảo', 'url' => '/stackers_project/pages/so-gd/nhap-diem-phuc-khao'],
