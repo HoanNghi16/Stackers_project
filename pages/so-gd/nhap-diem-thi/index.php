@@ -29,11 +29,11 @@ function diemND($value): string
     return $value === null || $value === '' ? '—' : number_format((float)$value, 2, '.', '');
 }
 
-/** Điểm trừ (2) -> "2". */
-function diemTruND($value): string
+/** Tỷ lệ trừ (25 hoặc 0.25) -> "25%". */
+function phanTramND($value): string
 {
-    $d = CtrlNhapDiemThi::diemTru($value);
-    return rtrim(rtrim(number_format($d, 2, '.', ''), '0'), '.');
+    $p = CtrlNhapDiemThi::tyLeTru($value) * 100;
+    return rtrim(rtrim(number_format($p, 2, '.', ''), '0'), '.') . '%';
 }
 
 if (empty($_SESSION['csrf_nhapdiemthi'])) {
@@ -267,12 +267,12 @@ function urlND(array $thayDoi = []): string
                             <td class="p-3">
                                 <?php if ((float)($r['diemtru'] ?? 0) > 0): ?>
                                     <span class="font-semibold text-red-600"
-                                          title="<?= hND($r['lydotrudiem'] ?? '') ?>">Trừ <?= diemTruND($r['diemtru']) ?> điểm</span>
+                                          title="<?= hND($r['lydotrudiem'] ?? '') ?>">Trừ <?= phanTramND($r['diemtru']) ?></span>
                                     <?php if (!empty($r['lydotrudiem'])): ?>
                                         <p class="text-xs text-slate-500"><?= hND($r['lydotrudiem']) ?></p>
                                     <?php endif; ?>
                                 <?php else: ?>
-                                    <span class="text-slate-400">0</span>
+                                    <span class="text-slate-400">0%</span>
                                 <?php endif; ?>
                             </td>
                             <td class="p-3">
@@ -372,7 +372,7 @@ function urlND(array $thayDoi = []): string
                             <td class="p-3 text-slate-500" colspan="3">Vắng thi</td>
                         <?php else: ?>
                             <td class="p-3"><?= diemND($t['diem']) ?></td>
-                            <td class="p-3 <?= $t['diemtru'] > 0 ? 'text-red-600 font-semibold' : 'text-slate-400' ?>"><?= $t['diemtru'] > 0 ? '-' . diemTruND($t['diemtru']) : '0' ?></td>
+                            <td class="p-3 <?= $t['diemtru'] > 0 ? 'text-red-600 font-semibold' : 'text-slate-400' ?>"><?= $t['diemtru'] > 0 ? '-' . phanTramND($t['diemtru']) : '0%' ?></td>
                             <td class="p-3 font-semibold text-blue-700"><?= diemND($t['diemsautru']) ?></td>
                         <?php endif; ?>
                     </tr>

@@ -251,9 +251,11 @@ class CtrlXetTuyen
             }
 
             $diem = (float)$d['diem'];
-            // tyletrudiem: số điểm bị trừ do vi phạm (trang Quản lý bài thi nhập 0 - 10)
-            $diemTru = max(0.0, (float)($d['tyletrudiem'] ?? 0));
-            $diemSauTru = max(0.0, $diem - $diemTru);
+            // tyletrudiem: tỷ lệ trừ điểm vi phạm (25 = 25% hoặc 0.25)
+            $tyLe = (float)($d['tyletrudiem'] ?? 0);
+            $tyLe = $tyLe > 1 ? $tyLe / 100 : $tyLe;
+            // Làm tròn lên tới bước 0.25 (3.625 -> 3.75)
+            $diemSauTru = ceil(round($diem * (1 - max(0.0, min(1.0, $tyLe))) * 4, 6)) / 4;
 
             $tong += $diemSauTru * $heSo[$maMon];
             $points[] = [
