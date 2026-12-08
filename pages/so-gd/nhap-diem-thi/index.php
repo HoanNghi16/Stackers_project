@@ -29,6 +29,13 @@ function diemND($value): string
     return $value === null || $value === '' ? '—' : number_format((float)$value, 2, '.', '');
 }
 
+/** Điểm trừ (2) -> "2". */
+function diemTruND($value): string
+{
+    $d = CtrlNhapDiemThi::diemTru($value);
+    return rtrim(rtrim(number_format($d, 2, '.', ''), '0'), '.');
+}
+
 if (empty($_SESSION['csrf_nhapdiemthi'])) {
     $_SESSION['csrf_nhapdiemthi'] = bin2hex(random_bytes(32));
 }
@@ -40,6 +47,7 @@ $popup = null;
 $hienXacNhan = false;
 $thayDoi = [];
 $loiDiem = [];          // [mabaithi => lỗi] (luồng 10.1)
+$tongHop = [];          // bảng tổng hợp sau khi lưu điểm
 $diemDaGo = [];         // giữ lại điểm người dùng đã gõ khi có lỗi / bấm Hủy
 $dsBaiThi = [];
 $bt = ['tong' => 0, 'trang' => 1, 'soTrang' => 1, 'loc' => 'chuanhap', 'tim' => ''];
@@ -104,6 +112,7 @@ if ($ky && $monDangChon && !$khoaNhap && $_SERVER['REQUEST_METHOD'] === 'POST') 
                 'noiDung'   => $kq['thongBao'],
             ];
             if ($kq['thanhCong']) {
+                $tongHop = $ctrl->tongHopMon($maKy, $maMon);
                 // Cập nhật lại thống kê từng môn
                 $form = $ctrl->yeuCauForm();
                 $dsMon = $form['dsMon'];
@@ -225,7 +234,7 @@ function urlND(array $thayDoi = []): string
                         <option value="<?= $k ?>" <?= $bt['loc'] === $k ? 'selected' : '' ?>><?= $v ?></option>
                     <?php endforeach; ?>
                 </select>
-                <input type="text" name="tim" value="<?= hND($bt['tim']) ?>" placeholder="SBD, số phách, họ tên"
+                <input type="text" name="tim" value="<?= hND($bt['tim']) ?>" placeholder="Số phách"
                        class="w-52 rounded-lg border border-slate-300 px-3 py-1.5">
                 <button class="rounded-lg border border-blue-200 px-3 py-1.5 text-blue-700 hover:bg-blue-50">Tìm</button>
             </form>
@@ -238,10 +247,8 @@ function urlND(array $thayDoi = []): string
                 <table class="w-full text-sm text-left">
                     <thead class="bg-slate-50 text-slate-600">
                         <tr>
-                            <th class="p-3">SBD</th>
-                            <th class="p-3">Họ tên</th>
                             <th class="p-3">Số phách</th>
-                            <th class="p-3">Điểm hiện tại</th>
+                            <th class="p-3">Điểm trừ vi phạm</th>
                             <th class="p-3 w-48">Nhập điểm</th>
                             <th class="p-3">Trạng thái</th>
                         </tr>
@@ -256,10 +263,18 @@ function urlND(array $thayDoi = []): string
                             : ($r['diem'] === null ? '' : number_format((float)$r['diem'], 2, '.', ''));
                         ?>
                         <tr class="border-t border-slate-100 <?= isset($loiDiem[$ma]) ? 'bg-red-50' : '' ?>">
-                            <td class="p-3"><?= hND($r['sobaodanh'] ?? '—') ?></td>
-                            <td class="p-3 font-medium"><?= hND(trim(($r['ho'] ?? '') . ' ' . ($r['ten'] ?? ''))) ?></td>
-                            <td class="p-3 text-slate-600"><?= hND($r['sophach'] ?? '—') ?></td>
-                            <td class="p-3"><?= diemND($r['diem']) ?></td>
+                            <td class="p-3 font-medium"><?= hND($r['sophach'] ?? '—') ?></td>
+                            <td class="p-3">
+                                <?php if ((float)($r['diemtru'] ?? 0) > 0): ?>
+                                    <span class="font-semibold text-red-600"
+                                          title="<?= hND($r['lydotrudiem'] ?? '') ?>">Trừ <?= diemTruND($r['diemtru']) ?> điểm</span>
+                                    <?php if (!empty($r['lydotrudiem'])): ?>
+                                        <p class="text-xs text-slate-500"><?= hND($r['lydotrudiem']) ?></p>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span class="text-slate-400">0</span>
+                                <?php endif; ?>
+                            </td>
                             <td class="p-3">
                                 <?php if ($vang): ?>
                                     <span class="text-slate-500">Vắng thi</span>
@@ -288,7 +303,7 @@ function urlND(array $thayDoi = []): string
                     <?php endforeach; ?>
 
                     <?php if (!$dsBaiThi): ?>
-                        <tr><td colspan="6" class="p-8 text-center text-slate-500">Không có thí sinh hoặc bài thi phù hợp để nhập điểm.</td></tr>
+                        <tr><td colspan="4" class="p-8 text-center text-slate-500">Không có thí sinh hoặc bài thi phù hợp để nhập điểm.</td></tr>
                     <?php endif; ?>
                     </tbody>
                 </table>
@@ -324,6 +339,50 @@ function urlND(array $thayDoi = []): string
     </section>
     <?php endif; ?>
 
+    <!-- BẢNG TỔNG HỢP SAU KHI LƯU ĐIỂM -->
+    <?php if ($tongHop): ?>
+    <?php
+        $soBiTru  = count(array_filter($tongHop, static fn($t) => $t['diemtru'] > 0));
+        $soDaNhap = count(array_filter($tongHop, static fn($t) => $t['diem'] !== null));
+        $soVang   = count(array_filter($tongHop, static fn($t) => $t['vang']));
+    ?>
+    <section class="rounded-2xl border border-green-200 bg-white shadow-sm overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-green-200 bg-green-50 px-5 py-4">
+            <h2 class="font-semibold text-green-800">Tổng hợp điểm môn <?= hND($monDangChon['tenmonhoc']) ?></h2>
+            <div class="flex gap-4 text-sm">
+                <span>Số thí sinh có điểm: <b><?= count($tongHop) ?></b></span>
+                <span>Bị trừ điểm: <b class="text-red-600"><?= $soBiTru ?></b></span>
+            </div>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="bg-slate-50 text-slate-600">
+                    <tr>
+                        <th class="p-3">Số phách</th>
+                        <th class="p-3">Điểm thi</th>
+                        <th class="p-3">Điểm trừ</th>
+                        <th class="p-3">Điểm sau khi trừ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($tongHop as $t): ?>
+                    <tr class="border-t border-slate-100">
+                        <td class="p-3 font-medium"><?= hND($t['sophach'] ?? '—') ?></td>
+                        <?php if ($t['vang']): ?>
+                            <td class="p-3 text-slate-500" colspan="3">Vắng thi</td>
+                        <?php else: ?>
+                            <td class="p-3"><?= diemND($t['diem']) ?></td>
+                            <td class="p-3 <?= $t['diemtru'] > 0 ? 'text-red-600 font-semibold' : 'text-slate-400' ?>"><?= $t['diemtru'] > 0 ? '-' . diemTruND($t['diemtru']) : '0' ?></td>
+                            <td class="p-3 font-semibold text-blue-700"><?= diemND($t['diemsautru']) ?></td>
+                        <?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <?php endif; ?>
+
 </div>
 </main>
 
@@ -336,16 +395,12 @@ function urlND(array $thayDoi = []): string
         <div class="max-h-80 overflow-y-auto rounded-lg border border-slate-200">
             <table class="w-full text-sm text-left">
                 <thead class="sticky top-0 bg-slate-50">
-                    <tr><th class="p-2">SBD</th><th class="p-2">Họ tên</th><th class="p-2">Số phách</th>
-                        <th class="p-2">Điểm cũ</th><th class="p-2">Điểm mới</th></tr>
+                    <tr><th class="p-2">Số phách</th><th class="p-2">Điểm số</th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($thayDoi as $t): ?>
                     <tr class="border-t border-slate-100">
-                        <td class="p-2"><?= hND($t['sobaodanh'] ?? '—') ?></td>
-                        <td class="p-2"><?= hND($t['hoten']) ?></td>
                         <td class="p-2"><?= hND($t['sophach'] ?? '—') ?></td>
-                        <td class="p-2 text-slate-500"><?= diemND($t['diemcu']) ?></td>
                         <td class="p-2 font-semibold text-blue-700"><?= diemND($t['diemmoi']) ?></td>
                     </tr>
                 <?php endforeach; ?>

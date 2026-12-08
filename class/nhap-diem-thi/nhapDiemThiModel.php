@@ -105,11 +105,10 @@ class NhapDiemThiModel
             $sql .= ' AND bt.vang = 1';
         }
         if ($tim !== '') {
-            $sql .= " AND (hs.sobaodanh LIKE ? OR bt.sophach LIKE ?
-                           OR CONCAT(ho.ho, ' ', ho.ten) LIKE ?)";
-            $like = '%' . $tim . '%';
-            $types .= 'sss';
-            array_push($params, $like, $like, $like);
+            // Chấm thi ẩn danh: chỉ tìm theo số phách, không tìm theo SBD/họ tên.
+            $sql .= " AND bt.sophach LIKE ?";
+            $types .= 's';
+            $params[] = '%' . $tim . '%';
         }
         return $sql;
     }
@@ -127,7 +126,6 @@ class NhapDiemThiModel
         $from = "
             FROM baithi bt
             INNER JOIN hocsinh hs       ON hs.mahocsinh = bt.mahocsinh
-            INNER JOIN hosonguoidung ho ON ho.manguoidung = hs.manguoidung
             WHERE hs.makythi = ? AND bt.mamonhoc = ?
               AND EXISTS (SELECT 1 FROM nguyenvong nv WHERE nv.mahocsinh = hs.mahocsinh)
               $where
@@ -141,9 +139,9 @@ class NhapDiemThiModel
 
         $stmt = $this->conn->prepare("
             SELECT bt.mabaithi, bt.sophach, bt.diem, bt.vang,
-                   hs.mahocsinh, hs.sobaodanh, ho.ho, ho.ten
+                   COALESCE(bt.tyletrudiem, 0) AS diemtru, bt.lydotrudiem
             $from
-            ORDER BY (hs.sobaodanh IS NULL), hs.sobaodanh, bt.sophach, bt.mabaithi
+            ORDER BY (bt.sophach IS NULL), bt.sophach, bt.mabaithi
             LIMIT ? OFFSET ?
         ");
         $types2 = $types . 'ii';
@@ -156,6 +154,25 @@ class NhapDiemThiModel
         return ['tong' => $tong, 'ds' => $ds];
     }
 
+    /** Toàn bộ bài thi của 1 môn (không phân trang) cho bảng tổng hợp sau khi lưu. */
+    public function tongHopMon(int $maKy, int $maMon): array
+    {
+        $stmt = $this->conn->prepare("
+            SELECT bt.mabaithi, bt.sophach, bt.diem, bt.vang,
+                   COALESCE(bt.tyletrudiem, 0) AS tyletru
+            FROM baithi bt
+            INNER JOIN hocsinh hs ON hs.mahocsinh = bt.mahocsinh
+            WHERE hs.makythi = ? AND bt.mamonhoc = ?
+              AND EXISTS (SELECT 1 FROM nguyenvong nv WHERE nv.mahocsinh = hs.mahocsinh)
+            ORDER BY (bt.sophach IS NULL), bt.sophach, bt.mabaithi
+        ");
+        $stmt->bind_param('ii', $maKy, $maMon);
+        $stmt->execute();
+        $ds = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $ds;
+    }
+
     /** Lấy các bài thi theo mã (chỉ những bài thuộc đúng kỳ + môn). */
     public function layBaiThiTheoMa(int $maKy, int $maMon, array $dsMa): array
     {
@@ -166,10 +183,9 @@ class NhapDiemThiModel
         $dauHoi = implode(',', array_fill(0, count($dsMa), '?'));
         $stmt = $this->conn->prepare("
             SELECT bt.mabaithi, bt.sophach, bt.diem, bt.vang,
-                   hs.sobaodanh, ho.ho, ho.ten
+                   COALESCE(bt.tyletrudiem, 0) AS tyletru
             FROM baithi bt
             INNER JOIN hocsinh hs       ON hs.mahocsinh = bt.mahocsinh
-            INNER JOIN hosonguoidung ho ON ho.manguoidung = hs.manguoidung
             WHERE hs.makythi = ? AND bt.mamonhoc = ?
               AND bt.mabaithi IN ($dauHoi)
         ");

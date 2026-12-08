@@ -75,6 +75,11 @@ class HoSoXetTuyenModel extends \BaseModel
                   SELECT 1 FROM nguyenvong nvx
                   WHERE nvx.mahocsinh = hs.mahocsinh
               )
+              -- Thí sinh vắng thi (đánh dấu ở trang Quản lý bài thi) không đưa vào xét tuyển
+              AND NOT EXISTS (
+                  SELECT 1 FROM baithi btv
+                  WHERE btv.mahocsinh = hs.mahocsinh AND btv.vang = 1
+              )
 
             ORDER BY
                 ho.ho,
@@ -263,8 +268,14 @@ class HoSoXetTuyenModel extends \BaseModel
                 bt.mahocsinh,
                 bt.mamonhoc,
                 m.tenmonhoc,
-                bt.diem,
-                bt.tyletrudiem,
+                -- Điểm đã trừ điểm vi phạm (trang Quản lý bài thi). Mọi nơi trong Xét tuyển
+                -- (bảng kết quả, popup Xem chi tiết) đều dùng điểm này.
+                CASE WHEN bt.diem IS NULL THEN NULL
+                     ELSE GREATEST(0, bt.diem - COALESCE(bt.tyletrudiem, 0))
+                END AS diem,
+                bt.diem AS diemgoc,
+                COALESCE(bt.tyletrudiem, 0) AS diemtruvipham,
+                0 AS tyletrudiem,               -- đã trừ ở trên, không trừ lần nữa
                 bt.lydotrudiem,
                 bt.vang,
                 heso.giatri AS heso

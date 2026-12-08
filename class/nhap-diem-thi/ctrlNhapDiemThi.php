@@ -149,11 +149,12 @@ class CtrlNhapDiemThi
             }
 
             $hopLe[$ma] = $diem;
+            $tru = self::diemTru($bt['tyletru'] ?? 0);
             $thayDoi[$ma] = [
                 'mabaithi'  => $ma,
-                'sobaodanh' => $bt['sobaodanh'],
                 'sophach'   => $bt['sophach'],
-                'hoten'     => trim(($bt['ho'] ?? '') . ' ' . ($bt['ten'] ?? '')),
+                'diemtru'   => $tru,
+                'diemsautru'=> number_format(max(0.0, (float)$diem - $tru), 2, '.', ''),
                 'diemcu'    => $cu,
                 'diemmoi'   => $diem,
             ];
@@ -177,13 +178,47 @@ class CtrlNhapDiemThi
                 throw new NghiepVuException('Không có điểm nào thay đổi để lưu.');
             }
             $so = $this->model->luuDiem($maKy, $maMon, $tenMon, $kt['hopLe'], $nguoiNhap);
-            return ['thanhCong' => true, 'thongBao' => "Nhập điểm thi thành công ($so bài thi)."];
+            return [
+                'thanhCong' => true,
+                'thongBao'  => "Nhập điểm thi thành công ($so bài thi).",
+            ];
         } catch (NghiepVuException $e) {
             return ['thanhCong' => false, 'thongBao' => $e->getMessage()];
         } catch (Throwable $e) {
             error_log('[NhapDiemThi:Luu] ' . $e->getMessage());
             return ['thanhCong' => false, 'thongBao' => 'Lưu điểm thi không thành công, vui lòng thử lại.'];
         }
+    }
+
+    /** Bảng tổng hợp toàn bộ thí sinh của môn: điểm thi, điểm trừ, điểm sau khi trừ. */
+    public function tongHopMon(int $maKy, int $maMon): array
+    {
+        $ds = [];
+        foreach ($this->model->tongHopMon($maKy, $maMon) as $r) {
+            $vang = (int)$r['vang'] === 1;
+            $coDiem = !$vang && $r['diem'] !== null;
+            if (!$coDiem) {
+                continue; // chỉ tổng hợp thí sinh đã có điểm
+            }
+            $tru = $vang ? 0.0 : self::diemTru($r['tyletru'] ?? 0);
+            $ds[] = [
+                'sophach'    => $r['sophach'],
+                'vang'       => $vang,
+                'diem'       => $coDiem ? number_format((float)$r['diem'], 2, '.', '') : null,
+                'diemtru'    => $tru,
+                'diemsautru' => $coDiem ? number_format(max(0.0, (float)$r['diem'] - $tru), 2, '.', '') : null,
+            ];
+        }
+        return $ds;
+    }
+
+    /**
+     * Điểm bị trừ do vi phạm, lấy từ cột baithi.tyletrudiem mà trang Quản lý bài thi lưu
+     * (trang đó nhập số điểm trừ từ 0 đến 10). Cùng quy tắc với Xét tuyển.
+     */
+    public static function diemTru($giaTri): float
+    {
+        return max(0.0, min((float)self::DIEM_TOI_DA, (float)$giaTri));
     }
 
     /** Chuỗi -> 'x.xx' nếu hợp lệ (0..10, bội số 0.25), ngược lại null. Chấp nhận dấu phẩy. */
