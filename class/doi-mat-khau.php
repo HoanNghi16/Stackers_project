@@ -37,6 +37,9 @@ class CtrlDoiMatKhau
             if (!$user || !kiemTraMatKhau($input['current_password'], $user['matkhau'])) {
                 return ['current_password' => 'Mật khẩu hiện tại không chính xác.'];
             }
+            if (kiemTraMatKhau($input['new_password'], $user['matkhau'])) {
+                return ['new_password' => 'Mật khẩu mới phải khác mật khẩu hiện tại.'];
+            }
             $hash = password_hash($input['new_password'], PASSWORD_ARGON2ID);
             if (!$this->conn->begin_transaction()) throw new RuntimeException();
             $transactionStarted = true;
