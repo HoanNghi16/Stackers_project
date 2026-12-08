@@ -149,12 +149,12 @@ class CtrlNhapDiemThi
             }
 
             $hopLe[$ma] = $diem;
-            $tru = self::diemTru($bt['tyletru'] ?? 0);
+            $tru = self::tyLeTru($bt['tyletru'] ?? 0);
             $thayDoi[$ma] = [
                 'mabaithi'  => $ma,
                 'sophach'   => $bt['sophach'],
                 'diemtru'   => $tru,
-                'diemsautru'=> number_format(max(0.0, (float)$diem - $tru), 2, '.', ''),
+                'diemsautru'=> number_format(self::lamTronLen((float)$diem * (1 - $tru)), 2, '.', ''),
                 'diemcu'    => $cu,
                 'diemmoi'   => $diem,
             ];
@@ -200,25 +200,33 @@ class CtrlNhapDiemThi
             if (!$coDiem) {
                 continue; // chỉ tổng hợp thí sinh đã có điểm
             }
-            $tru = $vang ? 0.0 : self::diemTru($r['tyletru'] ?? 0);
+            $tru = $vang ? 0.0 : self::tyLeTru($r['tyletru'] ?? 0);
             $ds[] = [
                 'sophach'    => $r['sophach'],
                 'vang'       => $vang,
                 'diem'       => $coDiem ? number_format((float)$r['diem'], 2, '.', '') : null,
                 'diemtru'    => $tru,
-                'diemsautru' => $coDiem ? number_format(max(0.0, (float)$r['diem'] - $tru), 2, '.', '') : null,
+                'diemsautru' => $coDiem ? number_format(self::lamTronLen((float)$r['diem'] * (1 - $tru)), 2, '.', '') : null,
             ];
         }
         return $ds;
     }
 
     /**
-     * Điểm bị trừ do vi phạm, lấy từ cột baithi.tyletrudiem mà trang Quản lý bài thi lưu
-     * (trang đó nhập số điểm trừ từ 0 đến 10). Cùng quy tắc với Xét tuyển.
+     * Tỷ lệ trừ điểm vi phạm do trang Quản lý bài thi lưu (chọn 0%, 25%, 50%, 75%, 100%).
+     * Giá trị > 1 là phần trăm (25 -> 0.25); giá trị <= 1 đã là tỷ lệ. Cùng quy tắc với Xét tuyển.
      */
-    public static function diemTru($giaTri): float
+    /** Làm tròn LÊN tới bước 0.25: 3.625 -> 3.75, 7.1 -> 7.25. Cùng quy tắc với Xét tuyển. */
+    public static function lamTronLen(float $diem): float
     {
-        return max(0.0, min((float)self::DIEM_TOI_DA, (float)$giaTri));
+        return ceil(round($diem * 4, 6)) / 4;
+    }
+
+    public static function tyLeTru($giaTri): float
+    {
+        $t = (float)$giaTri;
+        $t = $t > 1 ? $t / 100 : $t;
+        return max(0.0, min(1.0, $t));
     }
 
     /** Chuỗi -> 'x.xx' nếu hợp lệ (0..10, bội số 0.25), ngược lại null. Chấp nhận dấu phẩy. */

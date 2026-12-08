@@ -270,8 +270,13 @@ class HoSoXetTuyenModel extends \BaseModel
                 m.tenmonhoc,
                 -- Điểm đã trừ điểm vi phạm (trang Quản lý bài thi). Mọi nơi trong Xét tuyển
                 -- (bảng kết quả, popup Xem chi tiết) đều dùng điểm này.
+                -- Trừ theo phần trăm: 10 điểm, trừ 25% -> 7.50
                 CASE WHEN bt.diem IS NULL THEN NULL
-                     ELSE GREATEST(0, bt.diem - COALESCE(bt.tyletrudiem, 0))
+                     -- làm tròn LÊN tới bước 0.25: 3.625 -> 3.75
+                     ELSE CAST(CEILING(ROUND(bt.diem * (1 - LEAST(1, GREATEST(0,
+                          CASE WHEN COALESCE(bt.tyletrudiem, 0) > 1
+                               THEN bt.tyletrudiem / 100
+                               ELSE COALESCE(bt.tyletrudiem, 0) END))) * 4, 6)) / 4 AS DECIMAL(5,2))
                 END AS diem,
                 bt.diem AS diemgoc,
                 COALESCE(bt.tyletrudiem, 0) AS diemtruvipham,
@@ -362,6 +367,7 @@ class HoSoXetTuyenModel extends \BaseModel
                 ON th.matruong = ct.matruong
 
             WHERE ct.makythi = ?
+              AND th.loaitruong = 'THPT'
 
             ORDER BY th.tentruong
         ";
