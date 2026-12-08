@@ -68,6 +68,7 @@ class DiemChuanModel
                AND dc.matruong = ct.matruong
             WHERE ct.makythi = ?
               AND ct.daduyet = 1
+              AND th.loaitruong = 'THPT'
             ORDER BY th.tentruong
         ");
         $stmt->bind_param('i', $maKy);
@@ -214,6 +215,7 @@ class DiemChuanModel
             INNER JOIN truonghoc th ON th.matruong = dc.matruong
             WHERE dc.makythi = ?
               AND dc.trangthaicongbo = 'DA_CONG_BO'
+              AND th.loaitruong = 'THPT'
             ORDER BY th.tentruong
         ");
         $stmt->bind_param('i', $maKy);
